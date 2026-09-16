@@ -74,35 +74,47 @@ export default function AIItineraryPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [errorCode, setErrorCode] = useState("");
   const [saveError, setSaveError] = useState("");
 
   const generateItinerary = useCallback(async (trip: AISelection) => {
     try {
       setLoading(true);
       setError("");
+      setErrorCode("");
 
-      const response = await fetch("/api/ai/itinerary", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          destination: trip.destination_name,
-          country: trip.country,
-          days: trip.days,
-          people: trip.people,
-          budget: trip.budget,
-          interests: trip.interests,
-          selectedArea: trip.selected_area,
-          selectedHotel: trip.selected_hotel,
-        }),
-      });
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 30_000);
+
+      let response: Response;
+      try {
+        response = await fetch("/api/ai/itinerary", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            destination: trip.destination_name,
+            country: trip.country,
+            days: trip.days,
+            people: trip.people,
+            budget: trip.budget,
+            interests: trip.interests,
+            selectedArea: trip.selected_area,
+            selectedHotel: trip.selected_hotel,
+          }),
+        });
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
 
       const data = await response.json();
 
       if (!response.ok) {
+        setErrorCode(data?.errorCode || "");
         throw new Error(
-          data?.error || "Unable to generate your itinerary."
+          data?.errorCode === "GEMINI_QUOTA_EXCEEDED"
+            ? "Travelora has reached the current AI usage limit. Your selected trip is safe; please try again when the AI quota resets."
+            : data?.error || "Unable to generate your itinerary."
         );
       }
 
@@ -115,9 +127,11 @@ export default function AIItineraryPage() {
       console.error(err);
 
       setError(
-        err instanceof Error
-          ? err.message
-          : "Something went wrong while generating your itinerary."
+        err instanceof DOMException && err.name === "AbortError"
+          ? "AI planning took too long. Please try again."
+          : err instanceof Error
+            ? err.message
+            : "Something went wrong while generating your itinerary."
       );
     } finally {
       setLoading(false);
@@ -311,7 +325,9 @@ export default function AIItineraryPage() {
             </div>
 
             <h1 className="mt-5 text-2xl font-bold text-slate-900">
-              We couldn&apos;t build your itinerary
+              {errorCode === "GEMINI_QUOTA_EXCEEDED"
+                ? "AI planning limit reached"
+                : "We couldn&apos;t build your itinerary"}
             </h1>
 
             <p className="mt-3 text-sm leading-6 text-slate-600">
@@ -319,10 +335,17 @@ export default function AIItineraryPage() {
             </p>
 
             <button
-              onClick={() => router.push("/planner/recommendation")}
+              onClick={() => {
+                if (selection && errorCode !== "GEMINI_QUOTA_EXCEEDED") {
+                  void generateItinerary(selection);
+                }
+                else router.push("/planner/recommendation");
+              }}
               className="mt-6 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
             >
-              Back to recommendations
+              {selection && errorCode !== "GEMINI_QUOTA_EXCEEDED"
+                ? "Try again"
+                : "Back to recommendations"}
             </button>
           </div>
         </div>

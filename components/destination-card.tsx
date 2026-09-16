@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { ArrowUpRight, MapPin } from "lucide-react";
 
 type Destination = {
@@ -23,9 +24,11 @@ export default function DestinationCard({
     >
       {/* Image */}
       <div className="relative aspect-[4/3] overflow-hidden">
-        <img
+        <Image
           src={destination.image_url ?? ""}
           alt={destination.name}
+          fill
+          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
           className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
         />
 

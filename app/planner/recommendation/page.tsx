@@ -79,32 +79,44 @@ export default function RecommendationPage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [errorCode, setErrorCode] = useState("");
 
   const generateRecommendation = useCallback(async (tripRequest: AIRequest) => {
     try {
       setLoading(true);
       setError("");
+      setErrorCode("");
 
-      const response = await fetch("/api/ai/recommend", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          destination: tripRequest.destination_name,
-          country: tripRequest.country,
-          days: tripRequest.days,
-          people: tripRequest.people,
-          budget: tripRequest.budget,
-          interests: tripRequest.interests,
-        }),
-      });
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 30_000);
+
+      let response: Response;
+      try {
+        response = await fetch("/api/ai/recommend", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            destination: tripRequest.destination_name,
+            country: tripRequest.country,
+            days: tripRequest.days,
+            people: tripRequest.people,
+            budget: tripRequest.budget,
+            interests: tripRequest.interests,
+          }),
+        });
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
 
       const data = await response.json();
 
       if (!response.ok) {
+        setErrorCode(data?.errorCode || "");
         throw new Error(
-          data?.error || "Unable to generate recommendations."
+          data?.errorCode === "GEMINI_QUOTA_EXCEEDED"
+            ? "Travelora has reached the current AI usage limit. Your trip details are safe; please try again when the AI quota resets."
+            : data?.error || "Unable to generate recommendations."
         );
       }
 
@@ -131,9 +143,11 @@ export default function RecommendationPage() {
       console.error(err);
 
       setError(
-        err instanceof Error
-          ? err.message
-          : "Something went wrong while generating recommendations."
+        err instanceof DOMException && err.name === "AbortError"
+          ? "AI planning took too long. Please try again."
+          : err instanceof Error
+            ? err.message
+            : "Something went wrong while generating recommendations."
       );
     } finally {
       setLoading(false);
@@ -229,7 +243,9 @@ export default function RecommendationPage() {
             </div>
 
             <h1 className="mt-5 text-2xl font-bold text-slate-900">
-              We couldn&apos;t generate your recommendations
+              {errorCode === "GEMINI_QUOTA_EXCEEDED"
+                ? "AI planning limit reached"
+                : "We couldn&apos;t generate your recommendations"}
             </h1>
 
             <p className="mt-3 text-sm leading-6 text-slate-600">
@@ -237,10 +253,17 @@ export default function RecommendationPage() {
             </p>
 
             <button
-              onClick={() => router.push("/planner")}
+              onClick={() => {
+                if (request && errorCode !== "GEMINI_QUOTA_EXCEEDED") {
+                  void generateRecommendation(request);
+                }
+                else router.push("/planner");
+              }}
               className="mt-6 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
             >
-              Back to planner
+              {request && errorCode !== "GEMINI_QUOTA_EXCEEDED"
+                ? "Try again"
+                : "Back to planner"}
             </button>
           </div>
         </div>

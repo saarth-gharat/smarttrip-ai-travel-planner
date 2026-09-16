@@ -47,7 +47,7 @@ function SignupPage() {
     });
 
     if (error) {
-      setError(error.message);
+      setError("We couldn&apos;t create your account. Please check your details and try again.");
       setLoading(false);
       return;
     }

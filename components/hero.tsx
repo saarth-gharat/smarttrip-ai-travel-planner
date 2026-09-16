@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import {
   CalendarDays,
   MapPin,
@@ -60,9 +61,12 @@ export default function Hero() {
 
   return (
     <section className="relative min-h-[720px] overflow-hidden">
-      <img
+      <Image
         src="https://images.unsplash.com/photo-1500534623283-312aade485b7?auto=format&fit=crop&w=2200&q=85"
         alt="Beautiful mountain travel destination"
+        fill
+        priority
+        sizes="100vw"
         className="absolute inset-0 h-full w-full object-cover"
       />
 

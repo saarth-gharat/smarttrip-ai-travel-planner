@@ -262,9 +262,7 @@ export default function ItineraryList({
     if (error) {
       console.error("Delete itinerary item error:", error);
 
-      alert(
-        error.message || "Something went wrong while deleting the activity."
-      );
+      alert("Something went wrong while deleting the activity. Please try again.");
 
       setDeletingId(null);
       return;

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import {
   ArrowRight,
   CalendarDays,
@@ -167,9 +168,11 @@ export default async function MyTripsPage() {
                   >
                     <div className="relative aspect-[4/3] overflow-hidden bg-slate-200">
                       {trip.destinations?.image_url ? (
-                        <img
+                        <Image
                           src={trip.destinations.image_url}
                           alt={trip.destinations.name}
+                          fill
+                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                           className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
                         />
                       ) : (

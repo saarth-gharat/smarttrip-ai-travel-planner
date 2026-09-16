@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { ArrowLeft, MapPin, Star } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import SaveDestinationButton from "@/components/save-destination-button";
@@ -63,9 +64,12 @@ export default async function DestinationPage({
     <main className="min-h-screen bg-slate-50">
       {/* Hero */}
       <section className="relative h-[600px] overflow-hidden">
-        <img
+        <Image
           src={destination.image_url ?? ""}
           alt={destination.name}
+          fill
+          priority
+          sizes="100vw"
           className="absolute inset-0 h-full w-full object-cover"
         />
 
@@ -136,10 +140,12 @@ export default async function DestinationPage({
                       className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200"
                     >
                       {/* Place image */}
-                      <div className="aspect-[4/3] overflow-hidden">
-                        <img
+                      <div className="relative aspect-[4/3] overflow-hidden">
+                        <Image
                           src={place.image_url ?? ""}
                           alt={place.name}
+                          fill
+                          sizes="(max-width: 640px) 100vw, 50vw"
                           className="h-full w-full object-cover transition duration-500 hover:scale-105"
                         />
                       </div>

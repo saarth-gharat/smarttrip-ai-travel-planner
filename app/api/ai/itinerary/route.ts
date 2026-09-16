@@ -1,9 +1,11 @@
-import { GoogleGenAI } from "@google/genai";
 import { NextResponse } from "next/server";
-
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-});
+import { createClient } from "@/lib/supabase/server";
+import {
+  AIServiceError,
+  generateGeminiJson,
+  getCachedAIResult,
+  stableRequestKey,
+} from "@/lib/ai/gemini";
 
 type ItineraryRequest = {
   destination: string;
@@ -18,13 +20,18 @@ type ItineraryRequest = {
 
 export async function POST(request: Request) {
   try {
-    if (!process.env.GEMINI_API_KEY) {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
       return NextResponse.json(
         {
-          error:
-            "GEMINI_API_KEY is missing. Add it to your .env.local file.",
+          errorCode: "UNAUTHORIZED",
+          error: "Please log in before generating an AI itinerary.",
         },
-        { status: 500 }
+        { status: 401 }
       );
     }
 
@@ -191,57 +198,42 @@ Rules:
 - Avoid repeating the same type of activity every day.
 `;
 
-    const response = await ai.models.generateContent({
-      model: "gemini-3.6-flash",
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-        temperature: 0.5,
-      },
-    });
-
-    const text = response.text;
-
-    if (!text) {
-      return NextResponse.json(
-        {
-          error: "Gemini returned an empty itinerary.",
-        },
-        { status: 500 }
-      );
-    }
-
-    let itinerary: unknown;
-
-    try {
-      itinerary = JSON.parse(text);
-    } catch (parseError) {
-      console.error("Gemini itinerary JSON parsing error:", parseError);
-      console.error("Gemini itinerary response:", text);
-
-      return NextResponse.json(
-        {
-          error: "Gemini returned invalid itinerary JSON.",
-        },
-        { status: 500 }
-      );
-    }
+    const itinerary = await getCachedAIResult(
+      stableRequestKey("itinerary", {
+        userId: user.id,
+        destination,
+        country,
+        days,
+        people,
+        budget,
+        interests: [...interests].sort(),
+        selectedArea,
+        selectedHotel,
+      }),
+      () => generateGeminiJson<unknown>(prompt, 0.5)
+    );
 
     return NextResponse.json({
       success: true,
       itinerary,
     });
   } catch (error) {
-    console.error("Travelora Gemini itinerary error:", error);
+    if (error instanceof AIServiceError) {
+      return NextResponse.json(
+        { success: false, errorCode: error.code, error: error.message },
+        { status: error.status }
+      );
+    }
+
+    console.error("Travelora itinerary route failed.", error);
 
     return NextResponse.json(
       {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Something went wrong while generating the itinerary.",
+        success: false,
+        errorCode: "AI_UNAVAILABLE",
+        error: "AI planning is temporarily unavailable. Please try again later.",
       },
-      { status: 500 }
+      { status: 503 }
     );
   }
 }

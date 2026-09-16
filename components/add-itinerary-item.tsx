@@ -75,7 +75,7 @@ export default function AddItineraryItem({
           orderError
         );
 
-        setError(orderError.message);
+        setError("We couldn&apos;t prepare this activity. Please try again.");
         return;
       }
 
@@ -106,24 +106,7 @@ export default function AddItineraryItem({
           insertError
         );
 
-        const message =
-          insertError.message ||
-          "Unknown Supabase error.";
-
-        const details = insertError.details || "";
-        const hint = insertError.hint || "";
-        const code = insertError.code || "";
-
-        setError(
-          [
-            message,
-            details,
-            hint,
-            code ? `Error code: ${code}` : "",
-          ]
-            .filter(Boolean)
-            .join(" ")
-        );
+        setError("We couldn&apos;t add this activity. Please try again.");
 
         return;
       }
@@ -135,11 +118,7 @@ export default function AddItineraryItem({
         error
       );
 
-      setError(
-        error instanceof Error
-          ? error.message
-          : "Something went wrong while adding the activity."
-      );
+      setError("Something went wrong while adding the activity. Please try again.");
     } finally {
       setLoading(false);
     }

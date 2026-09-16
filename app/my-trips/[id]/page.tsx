@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -352,9 +353,11 @@ export default function TripDetailsPage({
 
           <div className="relative h-64 overflow-hidden sm:h-80">
             {trip.destinations?.image_url ? (
-              <img
+              <Image
                 src={trip.destinations.image_url}
                 alt={trip.destinations.name}
+                fill
+                sizes="(max-width: 1024px) 100vw, 33vw"
                 className="h-full w-full object-cover"
               />
             ) : (

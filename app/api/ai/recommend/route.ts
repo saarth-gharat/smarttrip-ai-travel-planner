@@ -1,9 +1,11 @@
-import { GoogleGenAI } from "@google/genai";
 import { NextResponse } from "next/server";
-
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-});
+import { createClient } from "@/lib/supabase/server";
+import {
+  AIServiceError,
+  generateGeminiJson,
+  getCachedAIResult,
+  stableRequestKey,
+} from "@/lib/ai/gemini";
 
 type RecommendationRequest = {
   destination: string;
@@ -14,19 +16,20 @@ type RecommendationRequest = {
   interests: string[];
 };
 
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 export async function POST(request: Request) {
   try {
-    if (!process.env.GEMINI_API_KEY) {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
       return NextResponse.json(
         {
-          error:
-            "GEMINI_API_KEY is missing. Add it to your .env.local file.",
+          errorCode: "UNAUTHORIZED",
+          error: "Please log in before generating an AI trip plan.",
         },
-        { status: 500 }
+        { status: 401 }
       );
     }
 
@@ -161,107 +164,44 @@ Rules:
   "over_budget".
 `;
 
-    /*
-     * Gemini can temporarily return 503 when the model is under heavy load.
-     * Retry a few times before returning an error to the user.
-     */
-    const maxAttempts = 3;
-
-    let response;
-
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      try {
-        response = await ai.models.generateContent({
-          model: "gemini-3.6-flash",
-          contents: prompt,
-          config: {
-            responseMimeType: "application/json",
-            temperature: 0.4,
-          },
-        });
-
-        break;
-      } catch (error) {
-        console.error(
-          `Gemini recommendation attempt ${attempt} failed:`,
-          error
-        );
-
-        const message =
-          error instanceof Error ? error.message : String(error);
-
-        const isTemporaryError =
-          message.includes("503") ||
-          message.includes("UNAVAILABLE") ||
-          message.includes("high demand") ||
-          message.includes("temporarily");
-
-        if (!isTemporaryError || attempt === maxAttempts) {
-          throw error;
-        }
-
-        await sleep(attempt * 2000);
-      }
-    }
-
-    const text = response?.text;
-
-    if (!text) {
-      return NextResponse.json(
-        {
-          error: "Gemini returned an empty response. Please try again.",
-        },
-        { status: 503 }
-      );
-    }
-
-    let recommendation: unknown;
-
-    try {
-      recommendation = JSON.parse(text);
-    } catch (parseError) {
-      console.error("Gemini JSON parsing error:", parseError);
-      console.error("Gemini response:", text);
-
-      return NextResponse.json(
-        {
-          error: "Gemini returned invalid JSON. Please try again.",
-        },
-        { status: 500 }
-      );
-    }
+    const recommendation = await getCachedAIResult(
+      stableRequestKey("recommendation", {
+        userId: user.id,
+        destination,
+        country,
+        days,
+        people,
+        budget,
+        interests: [...interests].sort(),
+      }),
+      () => generateGeminiJson<unknown>(prompt, 0.4)
+    );
 
     return NextResponse.json({
       success: true,
       recommendation,
     });
   } catch (error) {
-    console.error("Travelora Gemini recommendation error:", error);
-
-    const message =
-      error instanceof Error ? error.message : String(error);
-
-    if (
-      message.includes("503") ||
-      message.includes("UNAVAILABLE") ||
-      message.includes("high demand")
-    ) {
+    if (error instanceof AIServiceError) {
       return NextResponse.json(
         {
-          error:
-            "Gemini is temporarily busy. Please wait a few seconds and try generating your recommendations again.",
+          success: false,
+          errorCode: error.code,
+          error: error.message,
         },
-        { status: 503 }
+        { status: error.status }
       );
     }
 
+    console.error("Travelora recommendation route failed.", error);
+
     return NextResponse.json(
       {
-        error:
-          message ||
-          "Something went wrong while generating your recommendations.",
+        success: false,
+        errorCode: "AI_UNAVAILABLE",
+        error: "AI planning is temporarily unavailable. Please try again later.",
       },
-      { status: 500 }
+      { status: 503 }
     );
   }
 }

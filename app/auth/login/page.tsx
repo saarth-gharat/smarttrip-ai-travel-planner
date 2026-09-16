@@ -34,7 +34,7 @@ function LoginPage() {
     });
 
     if (error) {
-      setError(error.message);
+      setError("We couldn&apos;t log you in with those details. Please try again.");
       setLoading(false);
       return;
     }

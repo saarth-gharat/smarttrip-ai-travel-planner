@@ -88,24 +88,7 @@ export default function EditItineraryItem({
           updateError
         );
 
-        const message =
-          updateError.message ||
-          "Unknown Supabase error.";
-
-        const details = updateError.details || "";
-        const hint = updateError.hint || "";
-        const code = updateError.code || "";
-
-        setError(
-          [
-            message,
-            details,
-            hint,
-            code ? `Error code: ${code}` : "",
-          ]
-            .filter(Boolean)
-            .join(" ")
-        );
+        setError("We couldn&apos;t save your changes. Please try again.");
 
         return;
       }
@@ -117,11 +100,7 @@ export default function EditItineraryItem({
         error
       );
 
-      setError(
-        error instanceof Error
-          ? error.message
-          : "Something went wrong while editing the activity."
-      );
+      setError("Something went wrong while editing the activity. Please try again.");
     } finally {
       setLoading(false);
     }
