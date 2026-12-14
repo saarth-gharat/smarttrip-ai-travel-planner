@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
@@ -10,6 +10,7 @@ import {
   Sparkles,
   Wallet,
 } from "lucide-react";
+import { calculateTripBudget } from "@/lib/travel/budget";
 
 type AIRequest = {
   destination_id: string;
@@ -59,12 +60,24 @@ type AIRecommendation = {
   recommendationReason: string;
 };
 
+type CalculatedExpenses = {
+  hotel: number;
+  food: number;
+  transport: number;
+  activities: number;
+  miscellaneous: number;
+  total: number;
+  remaining: number;
+  percentage: number;
+  status: string;
+};
+
 function formatCurrency(value: number) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
     maximumFractionDigits: 0,
-  }).format(value);
+  }).format(Math.max(0, Math.round(value)));
 }
 
 export default function RecommendationPage() {
@@ -81,78 +94,89 @@ export default function RecommendationPage() {
   const [error, setError] = useState("");
   const [errorCode, setErrorCode] = useState("");
 
-  const generateRecommendation = useCallback(async (tripRequest: AIRequest) => {
-    try {
-      setLoading(true);
-      setError("");
-      setErrorCode("");
-
-      const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 30_000);
-
-      let response: Response;
+  const generateRecommendation = useCallback(
+    async (tripRequest: AIRequest) => {
       try {
-        response = await fetch("/api/ai/recommend", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({
-            destination: tripRequest.destination_name,
-            country: tripRequest.country,
-            days: tripRequest.days,
-            people: tripRequest.people,
-            budget: tripRequest.budget,
-            interests: tripRequest.interests,
-          }),
-        });
-      } finally {
-        window.clearTimeout(timeoutId);
-      }
+        setLoading(true);
+        setError("");
+        setErrorCode("");
 
-      const data = await response.json();
+        const controller = new AbortController();
 
-      if (!response.ok) {
-        setErrorCode(data?.errorCode || "");
-        throw new Error(
-          data?.errorCode === "GEMINI_QUOTA_EXCEEDED"
-            ? "Travelora has reached the current AI usage limit. Your trip details are safe; please try again when the AI quota resets."
-            : data?.error || "Unable to generate recommendations."
+        const timeoutId = window.setTimeout(() => {
+          controller.abort();
+        }, 30_000);
+
+        let response: Response;
+
+        try {
+          response = await fetch("/api/ai/recommend", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            signal: controller.signal,
+            body: JSON.stringify({
+              destination: tripRequest.destination_name,
+              country: tripRequest.country,
+              days: tripRequest.days,
+              people: tripRequest.people,
+              budget: tripRequest.budget,
+              interests: tripRequest.interests,
+            }),
+          });
+        } finally {
+          window.clearTimeout(timeoutId);
+        }
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          setErrorCode(data?.errorCode || "");
+
+          throw new Error(
+            data?.errorCode === "GEMINI_QUOTA_EXCEEDED"
+              ? "SafarNama Holidays has reached the current AI usage limit. Your trip details are safe; please try again when the AI quota resets."
+              : data?.error ||
+                  "Unable to generate recommendations. Please try again."
+          );
+        }
+
+        if (!data.recommendation) {
+          throw new Error("The AI did not return recommendations.");
+        }
+
+        const result = data.recommendation as AIRecommendation;
+
+        setRecommendation(result);
+
+        if (result.bestArea) {
+          setSelectedArea(result.bestArea);
+        } else if (result.recommendedAreas?.length) {
+          setSelectedArea(result.recommendedAreas[0].name);
+        }
+
+        if (result.bestHotel) {
+          setSelectedHotel(result.bestHotel);
+        } else if (result.recommendedHotels?.length) {
+          setSelectedHotel(result.recommendedHotels[0].name);
+        }
+      } catch (err) {
+        console.error(err);
+
+        setError(
+          err instanceof DOMException && err.name === "AbortError"
+            ? "AI planning took too long. Please try again."
+            : err instanceof Error
+              ? err.message
+              : "Something went wrong while generating recommendations."
         );
+      } finally {
+        setLoading(false);
       }
-
-      if (!data.recommendation) {
-        throw new Error("The AI did not return recommendations.");
-      }
-
-      const result = data.recommendation as AIRecommendation;
-
-      setRecommendation(result);
-
-      if (result.bestArea) {
-        setSelectedArea(result.bestArea);
-      } else if (result.recommendedAreas?.length) {
-        setSelectedArea(result.recommendedAreas[0].name);
-      }
-
-      if (result.bestHotel) {
-        setSelectedHotel(result.bestHotel);
-      } else if (result.recommendedHotels?.length) {
-        setSelectedHotel(result.recommendedHotels[0].name);
-      }
-    } catch (err) {
-      console.error(err);
-
-      setError(
-        err instanceof DOMException && err.name === "AbortError"
-          ? "AI planning took too long. Please try again."
-          : err instanceof Error
-            ? err.message
-            : "Something went wrong while generating recommendations."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    },
+    []
+  );
 
   useEffect(() => {
     let active = true;
@@ -167,11 +191,19 @@ export default function RecommendationPage() {
 
       try {
         const parsedRequest = JSON.parse(storedRequest) as AIRequest;
-        if (!active) return;
+
+        if (!active) {
+          return;
+        }
+
         setRequest(parsedRequest);
+
         await generateRecommendation(parsedRequest);
       } catch {
-        if (!active) return;
+        if (!active) {
+          return;
+        }
+
         setError("We couldn't read your trip details.");
         setLoading(false);
       }
@@ -184,22 +216,149 @@ export default function RecommendationPage() {
     };
   }, [generateRecommendation, router]);
 
-  function continueToItinerary() {
-    if (!request || !recommendation) return;
+  const tripNights = useMemo(() => {
+    if (!request) {
+      return 0;
+    }
 
-    const selectedHotelData =
+    return Math.max(request.days - 1, 1);
+  }, [request]);
+
+  const selectedHotelData = useMemo(() => {
+    if (!recommendation) {
+      return null;
+    }
+
+    return (
       recommendation.recommendedHotels.find(
         (hotel) => hotel.name === selectedHotel
-      ) || recommendation.recommendedHotels[0];
+      ) ||
+      recommendation.recommendedHotels[0] ||
+      null
+    );
+  }, [recommendation, selectedHotel]);
+
+  const calculatedExpenses = useMemo<CalculatedExpenses | null>(() => {
+    if (!request || !recommendation) {
+      return null;
+    }
+
+    const hotelNightlyPrice =
+      selectedHotelData?.estimatedNightlyPrice ??
+      recommendation.estimatedExpenses.hotel / Math.max(tripNights, 1);
+
+    const food = Math.max(
+      0,
+      Math.round(recommendation.estimatedExpenses.food)
+    );
+
+    const transport = Math.max(
+      0,
+      Math.round(recommendation.estimatedExpenses.transport)
+    );
+
+    const activities = Math.max(
+      0,
+      Math.round(recommendation.estimatedExpenses.activities)
+    );
+
+    const miscellaneous = Math.max(
+      0,
+      Math.round(recommendation.estimatedExpenses.miscellaneous)
+    );
+
+    const budgetResult = calculateTripBudget({
+      days: request.days,
+      people: request.people,
+      hotelNightlyPrice,
+      hotelNights: tripNights,
+      foodDailyPerPerson:
+        request.people > 0 && request.days > 0
+          ? food / request.people / request.days
+          : 0,
+      transportDailyGroup:
+        request.days > 0
+          ? transport / request.days
+          : 0,
+      activities: [
+        {
+          id: "ai-recommended-activities",
+          title: "AI recommended activities",
+          costPerPerson:
+            request.people > 0
+              ? activities / request.people
+              : activities,
+          selected: true,
+        },
+      ],
+      miscellaneous,
+      budget: request.budget,
+    });
+
+    return {
+      hotel: budgetResult.hotel,
+      food: budgetResult.food,
+      transport: budgetResult.transport,
+      activities: budgetResult.activities,
+      miscellaneous: budgetResult.miscellaneous,
+      total: budgetResult.total,
+      remaining: budgetResult.remaining,
+      percentage: Math.min(100, budgetResult.percentageUsed),
+      status:
+        budgetResult.status === "within_budget"
+          ? "Within budget"
+          : "Over budget",
+    };
+  }, [request, recommendation, selectedHotelData, tripNights]);
+
+  function handleAreaSelection(areaName: string) {
+    setSelectedArea(areaName);
+
+    const hotelForArea =
+      recommendation?.recommendedHotels.find(
+        (hotel) => hotel.area === areaName
+      ) || null;
+
+    if (hotelForArea) {
+      setSelectedHotel(hotelForArea.name);
+    } else {
+      setSelectedHotel("");
+    }
+  }
+
+  function handleHotelSelection(hotel: HotelRecommendation) {
+    setSelectedHotel(hotel.name);
+    setSelectedArea(hotel.area);
+  }
+
+  function continueToItinerary() {
+    if (!request || !recommendation || !calculatedExpenses) {
+      return;
+    }
+
+    const currentHotel =
+      recommendation.recommendedHotels.find(
+        (hotel) => hotel.name === selectedHotel
+      ) ||
+      recommendation.recommendedHotels[0] ||
+      null;
+
+    if (!currentHotel) {
+      return;
+    }
 
     sessionStorage.setItem(
       "travelora_ai_selection",
       JSON.stringify({
         ...request,
         selected_area: selectedArea,
-        selected_hotel: selectedHotel,
-        selected_hotel_data: selectedHotelData,
+        selected_hotel: currentHotel.name,
+        selected_hotel_data: {
+          ...currentHotel,
+          calculatedTotalStay: calculatedExpenses.hotel,
+        },
         recommendation,
+        calculated_expenses: calculatedExpenses,
       })
     );
 
@@ -216,7 +375,7 @@ export default function RecommendationPage() {
             </div>
 
             <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-              Travelora AI is planning your trip
+              SafarNama Holidays AI is planning your trip
             </h1>
 
             <p className="mt-3 text-slate-600">
@@ -245,7 +404,7 @@ export default function RecommendationPage() {
             <h1 className="mt-5 text-2xl font-bold text-slate-900">
               {errorCode === "GEMINI_QUOTA_EXCEEDED"
                 ? "AI planning limit reached"
-                : "We couldn&apos;t generate your recommendations"}
+                : "We couldn't generate your recommendations"}
             </h1>
 
             <p className="mt-3 text-sm leading-6 text-slate-600">
@@ -256,8 +415,9 @@ export default function RecommendationPage() {
               onClick={() => {
                 if (request && errorCode !== "GEMINI_QUOTA_EXCEEDED") {
                   void generateRecommendation(request);
+                } else {
+                  router.push("/planner");
                 }
-                else router.push("/planner");
               }}
               className="mt-6 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
             >
@@ -271,25 +431,17 @@ export default function RecommendationPage() {
     );
   }
 
-  if (!request || !recommendation) {
+  if (!request || !recommendation || !calculatedExpenses) {
     return null;
   }
-
-  const expenses = recommendation.estimatedExpenses;
-
-  const budgetPercentage = Math.min(
-    100,
-    Math.round((expenses.total / request.budget) * 100)
-  );
 
   return (
     <main className="min-h-screen bg-slate-50">
       <div className="mx-auto max-w-7xl px-6 py-10 lg:px-8">
-        {/* Header */}
         <div className="mb-10">
           <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-slate-900 px-4 py-2 text-sm font-medium text-white">
             <Sparkles className="h-4 w-4" />
-            Travelora AI
+            SafarNama Holidays AI
           </div>
 
           <h1 className="text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">
@@ -315,7 +467,6 @@ export default function RecommendationPage() {
           </div>
         </div>
 
-        {/* Best area */}
         <section>
           <div className="mb-5">
             <p className="text-sm font-semibold uppercase tracking-wider text-slate-500">
@@ -327,7 +478,7 @@ export default function RecommendationPage() {
             </h2>
 
             <p className="mt-2 text-slate-600">
-              Travelora AI ranked these areas according to your budget and
+              SafarNama Holidays AI ranked these areas according to your budget and
               interests.
             </p>
           </div>
@@ -339,8 +490,8 @@ export default function RecommendationPage() {
               return (
                 <button
                   key={area.name}
-                  onClick={() => setSelectedArea(area.name)}
-                  className={`text-left rounded-3xl border p-6 transition ${
+                  onClick={() => handleAreaSelection(area.name)}
+                  className={`rounded-3xl border p-6 text-left transition ${
                     selected
                       ? "border-slate-900 bg-slate-900 text-white shadow-xl"
                       : "border-slate-200 bg-white text-slate-900 shadow-sm hover:-translate-y-1 hover:shadow-md"
@@ -349,9 +500,7 @@ export default function RecommendationPage() {
                   <div className="flex items-start justify-between gap-4">
                     <div
                       className={`flex h-11 w-11 items-center justify-center rounded-xl ${
-                        selected
-                          ? "bg-white/10"
-                          : "bg-slate-100"
+                        selected ? "bg-white/10" : "bg-slate-100"
                       }`}
                     >
                       <MapPin className="h-5 w-5" />
@@ -380,9 +529,7 @@ export default function RecommendationPage() {
 
                   <div
                     className={`mt-5 border-t pt-4 ${
-                      selected
-                        ? "border-white/10"
-                        : "border-slate-100"
+                      selected ? "border-white/10" : "border-slate-100"
                     }`}
                   >
                     <p
@@ -428,7 +575,6 @@ export default function RecommendationPage() {
           </div>
         </section>
 
-        {/* Hotels */}
         <section className="mt-14">
           <div className="mb-5">
             <p className="text-sm font-semibold uppercase tracking-wider text-slate-500">
@@ -449,14 +595,16 @@ export default function RecommendationPage() {
             {recommendation.recommendedHotels.map((hotel) => {
               const selected = selectedHotel === hotel.name;
 
+              const calculatedHotelStay = Math.max(
+                0,
+                Math.round(hotel.estimatedNightlyPrice * tripNights)
+              );
+
               return (
                 <button
                   key={hotel.name}
-                  onClick={() => {
-                    setSelectedHotel(hotel.name);
-                    setSelectedArea(hotel.area);
-                  }}
-                  className={`text-left rounded-3xl border p-6 transition ${
+                  onClick={() => handleHotelSelection(hotel)}
+                  className={`rounded-3xl border p-6 text-left transition ${
                     selected
                       ? "border-slate-900 bg-white shadow-xl ring-2 ring-slate-900"
                       : "border-slate-200 bg-white shadow-sm hover:-translate-y-1 hover:shadow-md"
@@ -487,14 +635,20 @@ export default function RecommendationPage() {
 
                   <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
                     <div>
-                      <p className="text-xs text-slate-500">Estimated rating</p>
+                      <p className="text-xs text-slate-500">
+                        Estimated rating
+                      </p>
+
                       <p className="mt-1 text-lg font-bold text-slate-900">
                         {hotel.rating.toFixed(1)} / 5
                       </p>
                     </div>
 
                     <div className="text-right">
-                      <p className="text-xs text-slate-500">Estimated / night</p>
+                      <p className="text-xs text-slate-500">
+                        Estimated / night
+                      </p>
+
                       <p className="mt-1 text-lg font-bold text-slate-900">
                         {formatCurrency(hotel.estimatedNightlyPrice)}
                       </p>
@@ -507,7 +661,12 @@ export default function RecommendationPage() {
                     </p>
 
                     <p className="mt-1 font-bold text-slate-900">
-                      {formatCurrency(hotel.estimatedTotalStay)}
+                      {formatCurrency(calculatedHotelStay)}
+                    </p>
+
+                    <p className="mt-1 text-xs text-slate-500">
+                      {tripNights}{" "}
+                      {tripNights === 1 ? "night" : "nights"}
                     </p>
                   </div>
 
@@ -523,7 +682,6 @@ export default function RecommendationPage() {
           </div>
         </section>
 
-        {/* Expenses */}
         <section className="mt-14">
           <div className="mb-5">
             <p className="text-sm font-semibold uppercase tracking-wider text-slate-500">
@@ -533,40 +691,47 @@ export default function RecommendationPage() {
             <h2 className="mt-1 text-2xl font-bold text-slate-900">
               Estimated trip budget
             </h2>
+
+            <p className="mt-2 text-slate-600">
+              The total is calculated from your currently selected plan.
+              Changing your hotel changes the total immediately.
+            </p>
           </div>
 
           <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
             <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
               <div className="space-y-5">
                 <ExpenseRow
-                  label="Hotel"
-                  value={expenses.hotel}
+                  label={`Hotel (${tripNights} ${
+                    tripNights === 1 ? "night" : "nights"
+                  })`}
+                  value={calculatedExpenses.hotel}
                 />
 
                 <ExpenseRow
                   label="Food"
-                  value={expenses.food}
+                  value={calculatedExpenses.food}
                 />
 
                 <ExpenseRow
                   label="Transport"
-                  value={expenses.transport}
+                  value={calculatedExpenses.transport}
                 />
 
                 <ExpenseRow
                   label="Activities"
-                  value={expenses.activities}
+                  value={calculatedExpenses.activities}
                 />
 
                 <ExpenseRow
                   label="Miscellaneous"
-                  value={expenses.miscellaneous}
+                  value={calculatedExpenses.miscellaneous}
                 />
 
                 <div className="border-t border-slate-200 pt-5">
                   <ExpenseRow
                     label="Estimated total"
-                    value={expenses.total}
+                    value={calculatedExpenses.total}
                     strong
                   />
                 </div>
@@ -581,6 +746,7 @@ export default function RecommendationPage() {
 
                 <div>
                   <p className="text-sm text-slate-400">Your budget</p>
+
                   <p className="font-semibold">
                     {formatCurrency(request.budget)}
                   </p>
@@ -588,31 +754,31 @@ export default function RecommendationPage() {
               </div>
 
               <div className="mt-8">
-                <div className="flex items-end justify-between">
+                <div className="flex items-end justify-between gap-4">
                   <p className="text-3xl font-bold">
-                    {formatCurrency(expenses.total)}
+                    {formatCurrency(calculatedExpenses.total)}
                   </p>
 
                   <p className="text-sm text-slate-400">
-                    {budgetPercentage}% used
+                    {calculatedExpenses.percentage}% used
                   </p>
                 </div>
 
                 <div className="mt-4 h-3 overflow-hidden rounded-full bg-white/10">
                   <div
-                    className="h-full rounded-full bg-white transition-all"
-                    style={{ width: `${budgetPercentage}%` }}
+                    className="h-full rounded-full bg-white transition-all duration-300"
+                    style={{
+                      width: `${calculatedExpenses.percentage}%`,
+                    }}
                   />
                 </div>
               </div>
 
               <div className="mt-6 rounded-2xl bg-white/5 p-4">
-                <p className="text-sm text-slate-400">
-                  Budget status
-                </p>
+                <p className="text-sm text-slate-400">Budget status</p>
 
-                <p className="mt-1 font-semibold capitalize">
-                  {recommendation.budgetStatus.replaceAll("_", " ")}
+                <p className="mt-1 font-semibold">
+                  {calculatedExpenses.status}
                 </p>
               </div>
 
@@ -621,17 +787,54 @@ export default function RecommendationPage() {
                   Estimated remaining
                 </p>
 
-                <p className="mt-1 text-xl font-bold">
-                  {formatCurrency(
-                    Math.max(0, recommendation.budgetRemaining)
-                  )}
+                <p
+                  className={`mt-1 text-xl font-bold ${
+                    calculatedExpenses.remaining < 0
+                      ? "text-red-300"
+                      : "text-white"
+                  }`}
+                >
+                  {calculatedExpenses.remaining < 0
+                    ? `-${formatCurrency(
+                        Math.abs(calculatedExpenses.remaining)
+                      )}`
+                    : formatCurrency(calculatedExpenses.remaining)}
                 </p>
               </div>
             </div>
           </div>
         </section>
 
-        {/* AI explanation */}
+        <section className="mt-14">
+          <div className="rounded-3xl border border-slate-200 bg-white p-7 shadow-sm">
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-sm font-semibold uppercase tracking-wider text-slate-500">
+                  Current selected plan
+                </p>
+
+                <h2 className="mt-2 text-xl font-bold text-slate-900">
+                  {selectedArea}
+                </h2>
+
+                <p className="mt-1 text-slate-600">
+                  {selectedHotelData?.name || selectedHotel}
+                </p>
+              </div>
+
+              <div className="rounded-2xl bg-slate-50 px-5 py-4">
+                <p className="text-xs text-slate-500">
+                  Current estimated total
+                </p>
+
+                <p className="mt-1 text-2xl font-bold text-slate-900">
+                  {formatCurrency(calculatedExpenses.total)}
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <section className="mt-14">
           <div className="rounded-3xl border border-slate-200 bg-white p-7 shadow-sm">
             <div className="flex items-start gap-4">
@@ -641,7 +844,7 @@ export default function RecommendationPage() {
 
               <div>
                 <h2 className="text-xl font-bold text-slate-900">
-                  Why Travelora chose this strategy
+                  Why SafarNama Holidays chose this strategy
                 </h2>
 
                 <p className="mt-3 max-w-4xl leading-7 text-slate-600">
@@ -652,7 +855,6 @@ export default function RecommendationPage() {
           </div>
         </section>
 
-        {/* Continue */}
         <div className="mt-12 flex flex-col items-center justify-between gap-5 rounded-3xl bg-slate-900 p-6 text-white sm:flex-row">
           <div>
             <p className="text-lg font-bold">
@@ -690,9 +892,7 @@ function ExpenseRow({
     <div className="flex items-center justify-between gap-4">
       <span
         className={
-          strong
-            ? "font-bold text-slate-900"
-            : "text-slate-600"
+          strong ? "font-bold text-slate-900" : "text-slate-600"
         }
       >
         {label}

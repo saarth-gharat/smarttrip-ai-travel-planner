@@ -64,6 +64,32 @@ function formatCurrency(value: number) {
   }).format(Number(value) || 0);
 }
 
+/*
+ * Returns a local calendar date in YYYY-MM-DD format.
+ *
+ * We intentionally avoid toISOString() here because it can shift the
+ * calendar date when the user's timezone is ahead of UTC.
+ */
+function formatLocalDate(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+function getTripDates(days: number) {
+  const startDate = new Date();
+
+  const endDate = new Date(startDate);
+  endDate.setDate(startDate.getDate() + Math.max(1, days) - 1);
+
+  return {
+    startDate: formatLocalDate(startDate),
+    endDate: formatLocalDate(endDate),
+  };
+}
+
 export default function AIItineraryPage() {
   const router = useRouter();
   const supabase = createClient();
@@ -87,6 +113,7 @@ export default function AIItineraryPage() {
       const timeoutId = window.setTimeout(() => controller.abort(), 30_000);
 
       let response: Response;
+
       try {
         response = await fetch("/api/ai/itinerary", {
           method: "POST",
@@ -111,9 +138,10 @@ export default function AIItineraryPage() {
 
       if (!response.ok) {
         setErrorCode(data?.errorCode || "");
+
         throw new Error(
           data?.errorCode === "GEMINI_QUOTA_EXCEEDED"
-            ? "Travelora has reached the current AI usage limit. Your selected trip is safe; please try again when the AI quota resets."
+            ? "SafarNama Holidays has reached the current AI usage limit. Your selected trip is safe; please try again when the AI quota resets."
             : data?.error || "Unable to generate your itinerary."
         );
       }
@@ -153,11 +181,19 @@ export default function AIItineraryPage() {
 
       try {
         const parsed = JSON.parse(storedSelection) as AISelection;
-        if (!active) return;
+
+        if (!active) {
+          return;
+        }
+
         setSelection(parsed);
+
         await generateItinerary(parsed);
       } catch {
-        if (!active) return;
+        if (!active) {
+          return;
+        }
+
         setError("We couldn't read your selected trip.");
         setLoading(false);
       }
@@ -194,12 +230,14 @@ export default function AIItineraryPage() {
       }
 
       /*
-       * Create the trip first.
+       * The current AI planner does not ask the traveler for dates.
        *
-       * Dates are intentionally left empty because the new Travelora AI
-       * planner currently asks for only five inputs:
-       * destination, days, budget, people and interests.
+       * The database requires start_date and end_date, so we automatically
+       * use today as the start date and calculate the end date from the
+       * selected number of trip days.
        */
+      const { startDate, endDate } = getTripDates(selection.days);
+
       const { data: trip, error: tripError } = await supabase
         .from("trips")
         .insert({
@@ -207,8 +245,10 @@ export default function AIItineraryPage() {
           name: itinerary.title || `${selection.destination_name} Trip`,
           title: itinerary.title || `${selection.destination_name} Trip`,
           destination_id: selection.destination_id || null,
-          start_date: null,
-          end_date: null,
+
+          start_date: startDate,
+          end_date: endDate,
+
           travelers: selection.people,
           budget: selection.budget,
           interests: selection.interests,
@@ -226,7 +266,7 @@ export default function AIItineraryPage() {
       }
 
       /*
-       * Convert the AI itinerary into Travelora's existing
+       * Convert the AI itinerary into SafarNama Holidays's existing
        * itinerary_items structure.
        */
       const itineraryRows = itinerary.days.flatMap((day) =>
@@ -241,7 +281,9 @@ export default function AIItineraryPage() {
           end_time: activity.endTime || null,
           estimated_cost:
             Number(activity.estimatedCostPerPerson) || 0,
-          notes: `AI suggested activity • ${activity.category || "Travel"}`,
+          notes: `AI suggested activity • ${
+            activity.category || "Travel"
+          }`,
           sort_order: index,
         }))
       );
@@ -298,7 +340,7 @@ export default function AIItineraryPage() {
             </div>
 
             <h1 className="mt-6 text-3xl font-bold tracking-tight text-slate-900">
-              Travelora AI is building your itinerary
+              SafarNama Holidays AI is building your itinerary
             </h1>
 
             <p className="mx-auto mt-3 max-w-lg leading-7 text-slate-600">
@@ -338,8 +380,9 @@ export default function AIItineraryPage() {
               onClick={() => {
                 if (selection && errorCode !== "GEMINI_QUOTA_EXCEEDED") {
                   void generateItinerary(selection);
+                } else {
+                  router.push("/planner/recommendation");
                 }
-                else router.push("/planner/recommendation");
               }}
               className="mt-6 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
             >
@@ -363,7 +406,6 @@ export default function AIItineraryPage() {
   return (
     <main className="min-h-screen bg-slate-50">
       <div className="mx-auto max-w-7xl px-6 py-10 lg:px-8">
-        {/* Header */}
         <div className="mb-10">
           <button
             onClick={() => router.push("/planner/recommendation")}
@@ -375,7 +417,7 @@ export default function AIItineraryPage() {
 
           <div className="inline-flex items-center gap-2 rounded-full bg-slate-900 px-4 py-2 text-sm font-medium text-white">
             <Sparkles className="h-4 w-4" />
-            Travelora AI
+            SafarNama Holidays AI
           </div>
 
           <h1 className="mt-5 text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">
@@ -409,7 +451,6 @@ export default function AIItineraryPage() {
           </div>
         </div>
 
-        {/* Hotel */}
         <section className="mb-10 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div>
@@ -434,7 +475,6 @@ export default function AIItineraryPage() {
           </div>
         </section>
 
-        {/* Days */}
         <section>
           <div className="mb-6">
             <p className="text-sm font-semibold uppercase tracking-wider text-slate-500">
@@ -453,7 +493,6 @@ export default function AIItineraryPage() {
           </div>
         </section>
 
-        {/* Cost summary */}
         <section className="mt-12 grid gap-6 lg:grid-cols-[1fr_380px]">
           <div className="rounded-3xl border border-slate-200 bg-white p-7 shadow-sm">
             <div className="flex items-start gap-4">
@@ -526,7 +565,6 @@ export default function AIItineraryPage() {
           </div>
         </section>
 
-        {/* Save trip */}
         <section className="mt-10 rounded-3xl bg-white p-7 text-center shadow-sm ring-1 ring-slate-200">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100">
             <Save className="h-5 w-5 text-slate-700" />
@@ -537,7 +575,7 @@ export default function AIItineraryPage() {
           </h2>
 
           <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-600">
-            Save your AI-generated itinerary to your Travelora account. You
+            Save your AI-generated itinerary to your SafarNama Holidays account. You
             can then edit activities, reorder them, add notes and manage the
             trip from My Trips.
           </p>

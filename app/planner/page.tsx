@@ -209,7 +209,7 @@ function PlannerPage() {
             </div>
 
             <p className="mt-6 text-sm font-bold uppercase tracking-[0.2em] text-white/60">
-              Travelora AI
+              SafarNama Holidays AI
             </p>
 
             <h1 className="mt-3 text-4xl font-black tracking-tight text-white sm:text-5xl">
@@ -221,7 +221,7 @@ function PlannerPage() {
 
             <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-white/65 sm:text-lg">
               Give us your destination, time, budget, group size and interests.
-              Travelora AI will recommend the best places, stay and itinerary
+              SafarNama Holidays AI will recommend the best places, stay and itinerary
               for you.
             </p>
           </div>
@@ -247,7 +247,7 @@ function PlannerPage() {
                   </h2>
 
                   <p className="text-sm text-slate-500">
-                    Tell Travelora your main destination.
+                    Tell SafarNama Holidays your main destination.
                   </p>
                 </div>
               </div>
@@ -364,7 +364,7 @@ function PlannerPage() {
               </div>
 
               <p className="mt-2 text-xs text-slate-400">
-                Travelora will try to keep your recommendations within this
+                SafarNama Holidays will try to keep your recommendations within this
                 budget.
               </p>
             </div>

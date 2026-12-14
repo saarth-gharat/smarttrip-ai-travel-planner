@@ -15,7 +15,7 @@ const steps = [
     icon: Sparkles,
     title: "Personalize it",
     description:
-      "Tell Travelora what you love — food, beaches, nature, culture, adventure, nightlife and more.",
+      "Tell SafarNama Holidays what you love — food, beaches, nature, culture, adventure, nightlife and more.",
   },
   {
     number: "03",

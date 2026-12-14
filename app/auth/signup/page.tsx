@@ -73,7 +73,7 @@ function SignupPage() {
             href="/"
             className="mb-8 inline-flex items-center text-sm font-medium text-slate-500 transition hover:text-slate-900"
           >
-            ← Back to Travelora
+            ← Back to SafarNama Holidays
           </Link>
 
           <div className="rounded-3xl bg-white p-8 shadow-xl ring-1 ring-slate-200 sm:p-10">
@@ -87,7 +87,7 @@ function SignupPage() {
               </h1>
 
               <p className="mt-3 text-sm leading-6 text-slate-500">
-                Save destinations and build personalized trips with Travelora.
+                Save destinations and build personalized trips with SafarNama Holidays.
               </p>
             </div>
 

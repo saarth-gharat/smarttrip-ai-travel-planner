@@ -17,7 +17,7 @@ export default function AboutPage() {
         </h1>
 
         <p className="mt-6 text-base leading-7 text-slate-600">
-          Travelora helps you discover destinations, save the places you love,
+          SafarNama Holidays helps you discover destinations, save the places you love,
           and turn those ideas into a trip you can actually take. Choose dates,
           budget, and interests, then let the planner build a practical
           itinerary.

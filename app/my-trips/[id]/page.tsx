@@ -450,7 +450,7 @@ export default function TripDetailsPage({
 
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                    Travelora AI
+                    SafarNama Holidays AI
                   </p>
 
                   <h2 className="text-lg font-black text-slate-900">

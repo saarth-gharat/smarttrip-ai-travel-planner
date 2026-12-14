@@ -13,7 +13,7 @@ export default function Footer() {
               </div>
 
               <span className="text-lg font-bold">
-                TRAVELORA
+                SAFARNAMA HOLIDAYS
               </span>
             </Link>
 
@@ -39,7 +39,7 @@ export default function Footer() {
             </div>
 
             <div>
-              <p className="font-semibold">Travelora</p>
+              <p className="font-semibold">SafarNama Holidays</p>
 
               <div className="mt-4 space-y-3 text-slate-400">
                 <Link className="block hover:text-white" href="/about">
@@ -58,7 +58,7 @@ export default function Footer() {
           suppressHydrationWarning
           className="mt-12 border-t border-white/10 pt-6 text-sm text-slate-500"
         >
-          © {new Date().getFullYear()} Travelora. Built for better journeys.
+          © {new Date().getFullYear()} SafarNama Holidays. Built for better journeys.
         </div>
       </div>
     </footer>

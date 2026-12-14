@@ -53,7 +53,7 @@ function LoginPage() {
             href="/"
             className="mb-8 inline-flex items-center text-sm font-medium text-slate-500 transition hover:text-slate-900"
           >
-            ← Back to Travelora
+            ← Back to SafarNama Holidays
           </Link>
 
           <div className="rounded-3xl bg-white p-8 shadow-xl ring-1 ring-slate-200 sm:p-10">
@@ -63,7 +63,7 @@ function LoginPage() {
               </p>
 
               <h1 className="mt-3 text-4xl font-bold tracking-tight text-slate-950">
-                Log in to Travelora
+                Log in to SafarNama Holidays
               </h1>
 
               <p className="mt-3 text-sm leading-6 text-slate-500">

@@ -67,7 +67,7 @@ export default function Navbar({
               isSolid ? "text-slate-950" : "text-white"
             }`}
           >
-            Travelora
+            SafarNama Holidays
           </Link>
 
           {/* Desktop navigation */}
